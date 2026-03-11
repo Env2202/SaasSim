@@ -1,0 +1,177 @@
+{
+  "project": "ecommerce-platform",
+  "flags": {
+    "new-checkout-flow": {
+      "key": "new-checkout-flow",
+      "name": "New Checkout Flow",
+      "description": "Redesigned checkout experience with progress indicators",
+      "enabled": true,
+      "variations": [
+        {"value": "v2", "weight": 100},
+        {"value": "v1", "weight": 0}
+      ],
+      "rules": [
+        {
+          "name": "Premium Users",
+          "conditions": [
+            {"attribute": "plan", "operator": "in", "value": ["premium", "enterprise"]}
+          ],
+          "variation": "v2",
+          "enabled": true
+        },
+        {
+          "name": "Beta Testers",
+          "segment": "beta-testers",
+          "variation": "v2",
+          "enabled": true
+        }
+      ],
+      "rollout": {
+        "percentage": 25,
+        "bucket_by": "user_id"
+      },
+      "default_variation": "v1",
+      "tags": ["checkout", "high-priority"]
+    },
+    "one-click-purchase": {
+      "key": "one-click-purchase",
+      "name": "One-Click Purchase",
+      "description": "Enable one-click purchase for returning customers",
+      "enabled": true,
+      "rules": [
+        {
+          "name": "Trusted Customers",
+          "conditions": [
+            {"attribute": "orders_count", "operator": "gte", "value": 5},
+            {"attribute": "account_age_days", "operator": "gte", "value": 30}
+          ],
+          "variation": true,
+          "enabled": true
+        }
+      ],
+      "default_variation": false,
+      "tags": ["purchase", "conversion"]
+    },
+    "product-recommendations": {
+      "key": "product-recommendations",
+      "name": "AI Product Recommendations",
+      "description": "Machine learning powered product recommendations",
+      "enabled": true,
+      "variations": [
+        {"value": "ml", "weight": 100},
+        {"value": "rules", "weight": 0},
+        {"value": "none", "weight": 0}
+      ],
+      "rollout": {
+        "percentage": 100,
+        "bucket_by": "user_id"
+      },
+      "default_variation": "rules",
+      "tags": ["ai", "recommendations"]
+    },
+    "flash-sale-banner": {
+      "key": "flash-sale-banner",
+      "name": "Flash Sale Banner",
+      "description": "Display flash sale promotional banner",
+      "enabled": true,
+      "rules": [
+        {
+          "name": "Flash Sale Active",
+          "conditions": [
+            {"attribute": "flash_sale_active", "operator": "is_true"}
+          ],
+          "variation": true,
+          "enabled": true
+        }
+      ],
+      "default_variation": false,
+      "tags": ["promotional", "temporary"]
+    },
+    "free-shipping-threshold": {
+      "key": "free-shipping-threshold",
+      "name": "Free Shipping Threshold",
+      "description": "Minimum order value for free shipping",
+      "enabled": true,
+      "variations": [
+        {"value": 25, "weight": 25},
+        {"value": 35, "weight": 25},
+        {"value": 50, "weight": 25},
+        {"value": 75, "weight": 25}
+      ],
+      "rules": [
+        {
+          "name": "Premium Members",
+          "conditions": [
+            {"attribute": "plan", "operator": "eq", "value": "premium"}
+          ],
+          "variation": 0,
+          "enabled": true
+        },
+        {
+          "name": "Enterprise Members",
+          "conditions": [
+            {"attribute": "plan", "operator": "eq", "value": "enterprise"}
+          ],
+          "variation": 0,
+          "enabled": true
+        }
+      ],
+      "default_variation": 50,
+      "tags": ["shipping", "a/b-test"]
+    }
+  },
+  "segments": {
+    "beta-testers": {
+      "key": "beta-testers",
+      "name": "Beta Testers",
+      "description": "Users enrolled in beta testing program",
+      "rules": [
+        {"attribute": "beta_tester", "operator": "is_true"}
+      ],
+      "match_all": false
+    },
+    "high-value-customers": {
+      "key": "high-value-customers",
+      "name": "High Value Customers",
+      "description": "Customers with high lifetime value",
+      "rules": [
+        {"attribute": "lifetime_value", "operator": "gte", "value": 1000},
+        {"attribute": "orders_count", "operator": "gte", "value": 10}
+      ],
+      "match_all": true
+    },
+    "mobile-users": {
+      "key": "mobile-users",
+      "name": "Mobile Users",
+      "description": "Users on mobile devices",
+      "rules": [
+        {"attribute": "device_type", "operator": "in", "value": ["ios", "android"]}
+      ],
+      "match_all": false
+    }
+  },
+  "environments": {
+    "development": {
+      "key": "development",
+      "name": "Development",
+      "flag_overrides": {
+        "new-checkout-flow": {"enabled": true, "default_variation": "v2"},
+        "product-recommendations": {"default_variation": "ml"}
+      }
+    },
+    "staging": {
+      "key": "staging",
+      "name": "Staging",
+      "flag_overrides": {
+        "new-checkout-flow": {"rollout": {"percentage": 100}}
+      }
+    },
+    "production": {
+      "key": "production",
+      "name": "Production",
+      "flag_overrides": {
+        "flash-sale-banner": {"enabled": false}
+      }
+    }
+  }
+}

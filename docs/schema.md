@@ -530,3 +530,278 @@ Or using the CLI:
 ```bash
 saassim schema export
 ```
+
+---
+
+## Evaluation Reasoning
+
+When evaluating a flag, SaasSim returns structured reasoning metadata explaining why a particular value was returned.
+
+### EvaluationReason
+
+| Reason | Description |
+|--------|-------------|
+| `disabled` | Flag is disabled, returned default |
+| `default` | No rules matched, returned default variation |
+| `rule_match` | A targeting rule matched |
+| `segment_match` | A segment rule matched |
+| `rollout` | User included in rollout percentage |
+| `offline` | Client is offline, returned cached/default |
+| `error` | Error during evaluation |
+| `flag_not_found` | Flag does not exist |
+
+### EvaluationResult
+
+```python
+result = client.evaluate("my-feature", user, default=False)
+
+# Core properties
+result.value          # The final variation value
+result.reason         # EvaluationReason enum
+result.flag_key       # The flag that was evaluated
+result.default_value  # Default passed by caller
+result.timestamp      # When evaluation occurred
+
+# Match details (if applicable)
+result.matched_rule      # RuleMatch if rule matched
+result.matched_segment   # SegmentMatch if segment matched
+
+# Properties for quick checks
+result.is_default        # True if default was returned
+```
+
+### Example with Reasoning
+
+```python
+from saassim.engine import FeatureFlagClient, EvaluationReason
+
+client = FeatureFlagClient(config)
+result = client.evaluate("my-feature", user, default=False)
+
+if result.reason == EvaluationReason.RULE_MATCH:
+    print(f"Matched rule: {result.matched_rule.rule_name}")
+    print(f"Conditions: {result.matched_rule.conditions_matched}")
+
+elif result.reason == EvaluationReason.SEGMENT_MATCH:
+    print(f"Matched segment: {result.matched_segment.segment_name}")
+
+elif result.reason == EvaluationReason.ROLLOUT:
+    print(f"Rollout: {result.match_detail.rollout_percentage}%")
+    print(f"Bucket value: {result.match_detail.bucket_value}")
+```
+
+---
+
+## Audit Events
+
+SaasSim logs all evaluations and configuration changes to JSONL files.
+
+### Event Types
+
+| Event Type | Description |
+|------------|-------------|
+| `evaluation` | Flag evaluation event |
+| `config_save` | Configuration saved |
+| `config_load` | Configuration loaded |
+| `config_rollback` | Configuration rolled back |
+| `config_import` | Configuration imported |
+| `config_export` | Configuration exported |
+
+### Evaluation Event
+
+```json
+{
+  "event_id": "uuid",
+  "event_type": "evaluation",
+  "timestamp": "2024-01-15T10:30:00Z",
+  "project": "my-app",
+  "environment": "production",
+  "flag_key": "my-feature",
+  "user_context": {"user_id": "123", "country": "US"},
+  "default_value": false,
+  "result_value": true,
+  "result_reason": "rule_match",
+  "matched_rule_name": "US Premium Users",
+  "evaluation_duration_ms": 0.5
+}
+```
+
+### Config Change Event
+
+```json
+{
+  "event_id": "uuid",
+  "event_type": "config_save",
+  "timestamp": "2024-01-15T10:30:00Z",
+  "project": "my-app",
+  "change_type": "save",
+  "version_to": "3",
+  "checksum": "abc123",
+  "changes": ["Flags added: new-feature", "Flags modified: old-feature"]
+}
+```
+
+---
+
+## CLI Reference
+
+### Global Options
+
+```
+-c, --config PATH    Configuration file path
+--version           Show version
+--help              Show help
+```
+
+### Commands
+
+| Command | Description |
+|---------|-------------|
+| `init` | Initialize a new project |
+| `config load/show/save/validate` | Manage configuration |
+| `flag list/get/set/enable/disable/create/delete` | Manage flags |
+| `eval FLAG_KEY` | Evaluate a flag |
+| `segment list/get/check` | Manage segments |
+| `env list` | List environments |
+| `audit log/summary/clear` | View audit logs |
+| `replay` | Replay historical evaluations |
+
+### Example CLI Usage
+
+```bash
+# Initialize project
+saassim init --name my-project
+
+# Load configuration
+saassim config load config.json
+
+# List flags
+saassim flag list
+
+# Evaluate flag
+saassim eval my-feature --user-id user123 --attr country:US
+
+# View audit logs
+saassim audit log --flag my-feature --since 1h
+
+# Replay evaluations
+saassim replay --verify
+```
+
+---
+
+## Python API Quick Reference
+
+### Creating a Client
+
+```python
+from saassim.engine import FeatureFlagClient
+from saassim.models import FlagConfig
+
+# From configuration object
+config = FlagConfig(project="my-app")
+client = FeatureFlagClient(config)
+
+# With audit logging
+client = FeatureFlagClient(config, logs_dir="logs")
+
+# With environment
+client = FeatureFlagClient(config, environment="production")
+```
+
+### Evaluating Flags
+
+```python
+# Get result with reasoning
+result = client.evaluate("my-feature", user, default=False)
+
+# Typed variations
+enabled = client.bool_variation("flag", user, default=False)
+theme = client.string("theme", user, default="light")
+limit = client.int("limit", user, default=100)
+config = client.json("config", user, default={})
+
+# Generic variation
+value = client.variation("flag", user, default="default")
+
+# Convenience method
+if client.is_enabled("my-feature", user):
+    show_feature()
+```
+
+### Audit Logging
+
+```python
+from saassim.audit import AuditLogger, AuditReplay
+
+# Read events
+logger = AuditLogger("logs", project="my-app")
+events = logger.read_events(event_types=["evaluation"])
+
+# Get summary
+replay = AuditReplay(logger)
+summary = replay.get_evaluation_summary()
+
+# Replay and verify
+results = replay.replay_all_evaluations(config)
+integrity = replay.verify_replay_integrity(config)
+```
+
+### Versioned Store
+
+```python
+from saassim.models import VersionedStore
+
+store = VersionedStore()
+
+# Save
+snapshot = store.save(config, "Initial config")
+
+# Load
+current = store.load()
+old = store.load(version=1)
+
+# History
+for info in store.list_versions():
+    print(f"v{info.version}: {info.message}")
+
+# Rollback
+store.rollback(1)
+
+# Diff
+changes = store.diff(1, 2)
+```
+
+---
+
+## Best Practices
+
+### Flag Naming
+
+- Use lowercase with hyphens: `new-checkout-flow`
+- Be descriptive: `enable-ai-recommendations`
+- Use prefixes for grouping: `checkout-new-flow`, `checkout-one-click`
+
+### Segments
+
+- Create reusable segments for common targeting
+- Use `match_all: true` for AND logic
+- Document segment purpose in description
+
+### Environments
+
+- Create separate environments for dev/staging/prod
+- Use overrides for environment-specific settings
+- Keep production overrides minimal
+
+### Audit Logging
+
+- Always enable audit logging in production
+- Monitor audit logs for anomalies
+- Use replay to verify config changes
+
+### Rollout
+
+- Start with small percentages (1-5%)
+- Use consistent bucketing attributes
+- Monitor metrics during rollout

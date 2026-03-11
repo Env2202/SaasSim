@@ -1,0 +1,352 @@
+# SaaS Platform Feature Flags Configuration
+# This example demonstrates a complete feature flag setup for a SaaS platform
+
+project: saas-platform
+
+flags:
+  # Core Feature Flags
+  
+  new-dashboard:
+    key: new-dashboard
+    name: New Dashboard
+    description: Redesigned dashboard with customizable widgets
+    enabled: true
+    variations:
+      - value: v2
+        weight: 100
+      - value: v1
+        weight: 0
+    rules:
+      - name: Enterprise Customers
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: enterprise
+        variation: v2
+        enabled: true
+      - name: Beta Users
+        segment: beta-users
+        variation: v2
+        enabled: true
+    rollout:
+      percentage: 50
+      bucket_by: user_id
+    default_variation: v1
+    tags:
+      - dashboard
+      - ui-redesign
+
+  # Team Collaboration Features
+  
+  team-workspaces:
+    key: team-workspaces
+    name: Team Workspaces
+    description: Collaborative workspaces for teams
+    enabled: true
+    rules:
+      - name: Team Plan Users
+        conditions:
+          - attribute: plan
+            operator: in
+            value:
+              - team
+              - enterprise
+        variation: true
+        enabled: true
+    default_variation: false
+    tags:
+      - collaboration
+      - teams
+
+  real-time-collaboration:
+    key: real-time-collaboration
+    name: Real-time Collaboration
+    description: Live cursors and presence indicators
+    enabled: true
+    rules:
+      - name: Enterprise Only
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: enterprise
+        variation: true
+        enabled: true
+    rollout:
+      percentage: 100
+      bucket_by: workspace_id
+    default_variation: false
+    tags:
+      - collaboration
+      - real-time
+
+  # API & Integration Features
+  
+  api-rate-limit:
+    key: api-rate-limit
+    name: API Rate Limit
+    description: Maximum API requests per minute
+    enabled: true
+    variations:
+      - value: 100
+        weight: 0
+      - value: 500
+        weight: 0
+      - value: 1000
+        weight: 0
+      - value: 5000
+        weight: 0
+    rules:
+      - name: Free Tier
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: free
+        variation: 0
+        enabled: true
+      - name: Pro Tier
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: pro
+        variation: 1
+        enabled: true
+      - name: Team Tier
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: team
+        variation: 2
+        enabled: true
+      - name: Enterprise Tier
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: enterprise
+        variation: 3
+        enabled: true
+    default_variation: 100
+    tags:
+      - api
+      - rate-limiting
+
+  webhook-integrations:
+    key: webhook-integrations
+    name: Webhook Integrations
+    description: Send webhooks for events
+    enabled: true
+    rules:
+      - name: Paid Plans
+        conditions:
+          - attribute: plan
+            operator: in
+            value:
+              - pro
+              - team
+              - enterprise
+        variation: true
+        enabled: true
+    default_variation: false
+    tags:
+      - integrations
+      - webhooks
+
+  # Analytics & Reporting
+  
+  advanced-analytics:
+    key: advanced-analytics
+    name: Advanced Analytics
+    description: Detailed analytics and custom reports
+    enabled: true
+    rules:
+      - name: Team and Enterprise
+        conditions:
+          - attribute: plan
+            operator: in
+            value:
+              - team
+              - enterprise
+        variation: true
+        enabled: true
+    default_variation: false
+    tags:
+      - analytics
+      - reports
+
+  export-formats:
+    key: export-formats
+    name: Export Formats
+    description: Available export formats for data
+    enabled: true
+    variations:
+      - value:
+          - csv
+        weight: 0
+      - value:
+          - csv
+          - json
+        weight: 0
+      - value:
+          - csv
+          - json
+          - xlsx
+          - pdf
+        weight: 0
+    rules:
+      - name: Free Tier
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: free
+        variation: 0
+        enabled: true
+      - name: Pro Tier
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: pro
+        variation: 1
+        enabled: true
+      - name: Team and Enterprise
+        conditions:
+          - attribute: plan
+            operator: in
+            value:
+              - team
+              - enterprise
+        variation: 2
+        enabled: true
+    default_variation:
+      - csv
+    tags:
+      - export
+      - data
+
+  # Security & Compliance
+  
+  sso-integration:
+    key: sso-integration
+    name: SSO Integration
+    description: Single sign-on with SAML/OIDC
+    enabled: true
+    rules:
+      - name: Enterprise Only
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: enterprise
+        variation: true
+        enabled: true
+    default_variation: false
+    tags:
+      - security
+      - enterprise
+
+  audit-logs:
+    key: audit-logs
+    name: Audit Logs
+    description: Detailed audit logging
+    enabled: true
+    rules:
+      - name: Enterprise Only
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: enterprise
+        variation: true
+        enabled: true
+    default_variation: false
+    tags:
+      - compliance
+      - enterprise
+
+  # Experimental Features
+  
+  ai-assistant:
+    key: ai-assistant
+    name: AI Assistant
+    description: AI-powered assistance and suggestions
+    enabled: true
+    rules:
+      - name: Beta Testers
+        segment: beta-users
+        variation: true
+        enabled: true
+    rollout:
+      percentage: 10
+      bucket_by: user_id
+    default_variation: false
+    tags:
+      - experimental
+      - ai
+
+  dark-mode:
+    key: dark-mode
+    name: Dark Mode
+    description: Dark color theme option
+    enabled: true
+    default_variation: false
+    tags:
+      - ui
+      - preferences
+
+segments:
+  beta-users:
+    key: beta-users
+    name: Beta Users
+    description: Users enrolled in beta testing
+    rules:
+      - attribute: beta_tester
+        operator: is_true
+    match_all: false
+
+  enterprise-admins:
+    key: enterprise-admins
+    name: Enterprise Admins
+    description: Administrators of enterprise accounts
+    rules:
+      - attribute: plan
+        operator: eq
+        value: enterprise
+      - attribute: role
+        operator: eq
+        value: admin
+    match_all: true
+
+  high-usage-users:
+    key: high-usage-users
+    name: High Usage Users
+    description: Users with high API usage
+    rules:
+      - attribute: monthly_api_calls
+        operator: gte
+        value: 10000
+    match_all: false
+
+environments:
+  development:
+    key: development
+    name: Development
+    flag_overrides:
+      new-dashboard:
+        enabled: true
+        default_variation: v2
+      ai-assistant:
+        enabled: true
+        default_variation: true
+
+  staging:
+    key: staging
+    name: Staging
+    flag_overrides:
+      new-dashboard:
+        rollout:
+          percentage: 100
+      real-time-collaboration:
+        default_variation: true
+
+  production:
+    key: production
+    name: Production
+    flag_overrides:
+      ai-assistant:
+        enabled: false

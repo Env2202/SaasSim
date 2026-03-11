@@ -1,23 +1,19 @@
 {
-  "version": "1.0",
-  "project": "example-app",
+  "project": "my-app",
   "flags": {
-    "new-feature": {
-      "key": "new-feature",
-      "name": "New Feature",
+    "feature-a": {
+      "key": "feature-a",
+      "name": "Feature A",
       "description": "A simple on/off feature flag",
-      "enabled": true
-    }
-  },
-  "segments": {},
-  "environments": {
-    "development": {
-      "key": "development",
-      "name": "Development"
+      "enabled": true,
+      "default_variation": true
     },
-    "production": {
-      "key": "production",
-      "name": "Production"
+    "feature-b": {
+      "key": "feature-b",
+      "name": "Feature B",
+      "description": "Another simple feature flag",
+      "enabled": false,
+      "default_variation": false
     }
   }
 }

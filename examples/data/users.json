@@ -1,0 +1,114 @@
+{
+  "users": [
+    {
+      "user_id": "user-001",
+      "name": "Alice Johnson",
+      "email": "alice@example.com",
+      "country": "US",
+      "plan": "free",
+      "beta": false,
+      "orders_count": 2,
+      "lifetime_value": 150,
+      "device_type": "web"
+    },
+    {
+      "user_id": "user-002",
+      "name": "Bob Smith",
+      "email": "bob@example.com",
+      "country": "US",
+      "plan": "premium",
+      "beta": true,
+      "orders_count": 15,
+      "lifetime_value": 1200,
+      "device_type": "ios"
+    },
+    {
+      "user_id": "user-003",
+      "name": "Carol Williams",
+      "email": "carol@example.com",
+      "country": "UK",
+      "plan": "enterprise",
+      "beta": true,
+      "orders_count": 50,
+      "lifetime_value": 5000,
+      "device_type": "android"
+    },
+    {
+      "user_id": "user-004",
+      "name": "David Brown",
+      "email": "david@example.com",
+      "country": "CA",
+      "plan": "pro",
+      "beta": false,
+      "orders_count": 8,
+      "lifetime_value": 800,
+      "device_type": "web"
+    },
+    {
+      "user_id": "user-005",
+      "name": "Eve Davis",
+      "email": "eve@company.com",
+      "country": "US",
+      "plan": "enterprise",
+      "beta": false,
+      "orders_count": 100,
+      "lifetime_value": 15000,
+      "device_type": "web"
+    },
+    {
+      "user_id": "user-006",
+      "name": "Frank Miller",
+      "email": "frank@example.com",
+      "country": "DE",
+      "plan": "team",
+      "beta": true,
+      "orders_count": 25,
+      "lifetime_value": 2500,
+      "device_type": "ios"
+    },
+    {
+      "user_id": "user-007",
+      "name": "Grace Wilson",
+      "email": "grace@example.com",
+      "country": "US",
+      "plan": "free",
+      "beta": false,
+      "orders_count": 0,
+      "lifetime_value": 0,
+      "device_type": "android"
+    },
+    {
+      "user_id": "user-008",
+      "name": "Henry Taylor",
+      "email": "henry@enterprise.com",
+      "country": "US",
+      "plan": "enterprise",
+      "beta": false,
+      "orders_count": 200,
+      "lifetime_value": 25000,
+      "device_type": "web"
+    },
+    {
+      "user_id": "user-009",
+      "name": "Ivy Anderson",
+      "email": "ivy@example.com",
+      "country": "AU",
+      "plan": "premium",
+      "beta": true,
+      "orders_count": 12,
+      "lifetime_value": 1100,
+      "device_type": "web"
+    },
+    {
+      "user_id": "user-010",
+      "name": "Jack Thomas",
+      "email": "jack@example.com",
+      "country": "US",
+      "plan": "pro",
+      "beta": false,
+      "orders_count": 5,
+      "lifetime_value": 450,
+      "device_type": "ios"
+    }
+  ]
+}
