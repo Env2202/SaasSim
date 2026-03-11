@@ -1,0 +1,218 @@
+# Complete SaasSim configuration example
+# This demonstrates all available features
+
+version: "1.0"
+project: my-saas-app
+
+# Feature flags
+flags:
+  # Simple boolean flag
+  new-dashboard:
+    key: new-dashboard
+    name: New Dashboard
+    description: The redesigned dashboard experience
+    enabled: true
+    variation_type: boolean
+    variations:
+      - value: true
+        weight: 50
+        description: New dashboard
+      - value: false
+        weight: 50
+        description: Old dashboard
+    rules:
+      - name: Beta users get new dashboard
+        segment: beta-users
+        variation: true
+      - name: Enterprise users
+        conditions:
+          - attribute: plan
+            operator: eq
+            value: enterprise
+        variation: true
+    default_variation: false
+    rollout:
+      percentage: 25
+      bucket_by: user_id
+    tags:
+      - dashboard
+      - redesign
+
+  # Multi-variate flag for A/B testing
+  pricing-page:
+    key: pricing-page
+    name: New Pricing Page
+    enabled: true
+    variation_type: string
+    variations:
+      - value: control
+        weight: 50
+        description: Current pricing page
+      - value: variant_a
+        weight: 25
+        description: New pricing tiers
+      - value: variant_b
+        weight: 25
+        description: Simplified pricing
+    default_variation: control
+    tags:
+      - pricing
+      - experiment
+
+  # Number-based flag
+  api-rate-limit:
+    key: api-rate-limit
+    name: API Rate Limit
+    description: Custom rate limits per user tier
+    enabled: true
+    variation_type: number
+    variations:
+      - value: 100
+        weight: 60
+        description: Standard limit
+      - value: 500
+        weight: 30
+        description: Premium limit
+      - value: 1000
+        weight: 10
+        description: Enterprise limit
+    rules:
+      - name: Enterprise rate limit
+        segment: enterprise-users
+        variation: 1000
+      - name: Premium users
+        conditions:
+          - attribute: plan
+            operator: in
+            value:
+              - premium
+              - pro
+        variation: 500
+    default_variation: 100
+    tags:
+      - api
+      - rate-limit
+
+  # JSON-based flag for complex configuration
+  feature-config:
+    key: feature-config
+    name: Feature Configuration
+    description: Complex feature configuration
+    enabled: true
+    variation_type: json
+    variations:
+      - value:
+          maxItems: 10
+          enableExport: false
+          theme: light
+        weight: 70
+      - value:
+          maxItems: 100
+          enableExport: true
+          theme: dark
+        weight: 30
+    default_variation:
+      maxItems: 10
+      enableExport: false
+      theme: light
+    tags:
+      - config
+
+# User segments
+segments:
+  beta-users:
+    key: beta-users
+    name: Beta Users
+    description: Users enrolled in the beta program
+    rules:
+      - attribute: beta
+        operator: is_true
+    tags:
+      - beta
+
+  enterprise-users:
+    key: enterprise-users
+    name: Enterprise Users
+    description: Users on enterprise plans with large teams
+    rules:
+      - attribute: plan
+        operator: in
+        value:
+          - enterprise
+          - business
+      - attribute: company_size
+        operator: gte
+        value: 100
+    match_all: true
+    tags:
+      - enterprise
+      - b2b
+
+  us-users:
+    key: us-users
+    name: US Users
+    description: Users located in the United States
+    rules:
+      - attribute: country
+        operator: eq
+        value: US
+    tags:
+      - geo
+
+  mobile-users:
+    key: mobile-users
+    name: Mobile Users
+    description: Users on mobile devices
+    rules:
+      - attribute: platform
+        operator: in
+        value:
+          - ios
+          - android
+    tags:
+      - mobile
+
+# Environments
+environments:
+  development:
+    key: development
+    name: Development
+    description: Local development environment
+    enabled: true
+    flag_overrides:
+      new-dashboard:
+        enabled: true
+        rollout:
+          percentage: 100
+
+  staging:
+    key: staging
+    name: Staging
+    description: Staging environment for testing
+    enabled: true
+    flag_overrides:
+      new-dashboard:
+        rollout:
+          percentage: 100
+      pricing-page:
+        variations:
+          - value: variant_a
+            weight: 100
+
+  production:
+    key: production
+    name: Production
+    description: Production environment
+    enabled: true
+    flag_overrides:
+      new-dashboard:
+        rollout:
+          percentage: 10
+      api-rate-limit:
+        enabled: true
+
+# Metadata
+metadata:
+  created_by: saassim-cli
+  created_at: "2024-01-15T10:30:00Z"
+  last_modified_by: admin@example.com

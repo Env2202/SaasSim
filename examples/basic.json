@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "project": "example-app",
+  "flags": {
+    "new-feature": {
+      "key": "new-feature",
+      "name": "New Feature",
+      "description": "A simple on/off feature flag",
+      "enabled": true
+    }
+  },
+  "segments": {},
+  "environments": {
+    "development": {
+      "key": "development",
+      "name": "Development"
+    },
+    "production": {
+      "key": "production",
+      "name": "Production"
+    }
+  }
+}
