@@ -19,8 +19,9 @@ Example usage:
 
 import hashlib
 import re
+import time
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from saassim.engine.reasoning import (
     EvaluationReason,
@@ -39,6 +40,9 @@ from saassim.models import (
     SegmentRule,
 )
 
+if TYPE_CHECKING:
+    from saassim.audit.logger import AuditLogger
+
 
 class FlagEngine:
     """Engine for evaluating feature flags.
@@ -54,6 +58,7 @@ class FlagEngine:
     Attributes:
         config: The flag configuration to use.
         environment: Optional environment key for overrides.
+        audit_logger: Optional audit logger for evaluation events.
 
     Example:
         ```python
@@ -72,16 +77,19 @@ class FlagEngine:
         self,
         config: FlagConfig,
         environment: str | None = None,
+        audit_logger: "AuditLogger | None" = None,
     ) -> None:
         """Initialize the flag engine.
 
         Args:
             config: Flag configuration to use.
             environment: Optional environment key for overrides.
+            audit_logger: Optional audit logger for evaluation events.
         """
         self._config = config
         self._environment = environment
         self._env_config: Environment | None = None
+        self._audit_logger = audit_logger
 
         if environment and environment in config.environments:
             self._env_config = config.environments[environment]
@@ -109,41 +117,92 @@ class FlagEngine:
                 enable_new_feature()
             ```
         """
+        start_time = time.perf_counter()
         timestamp = datetime.now(timezone.utc).isoformat()
 
         # Get the flag
         flag = self._get_flag(flag_key)
         if flag is None:
-            return EvaluationResult(
+            result = EvaluationResult(
                 flag_key=flag_key,
                 value=default,
                 reason=EvaluationReason.FLAG_NOT_FOUND,
                 default_value=default,
                 timestamp=timestamp,
             )
+            self._log_evaluation(flag_key, user, default, result, start_time)
+            return result
 
         # Check if flag is enabled
         if not flag.enabled:
-            return EvaluationResult(
+            result = EvaluationResult(
                 flag_key=flag_key,
                 value=default,
                 reason=EvaluationReason.DISABLED,
                 default_value=default,
                 timestamp=timestamp,
             )
+            self._log_evaluation(flag_key, user, default, result, start_time)
+            return result
 
         # Evaluate rules
         rule_result = self._evaluate_rules(flag, user, timestamp)
         if rule_result:
+            self._log_evaluation(flag_key, user, default, rule_result, start_time)
             return rule_result
 
         # Apply rollout
         rollout_result = self._evaluate_rollout(flag, user, timestamp)
         if rollout_result:
+            self._log_evaluation(flag_key, user, default, rollout_result, start_time)
             return rollout_result
 
         # Return default variation
-        return self._create_default_result(flag, timestamp)
+        result = self._create_default_result(flag, timestamp)
+        self._log_evaluation(flag_key, user, default, result, start_time)
+        return result
+
+    def _log_evaluation(
+        self,
+        flag_key: str,
+        user: dict[str, Any],
+        default: Any,
+        result: EvaluationResult,
+        start_time: float,
+    ) -> None:
+        """Log an evaluation event if audit logging is enabled."""
+        if self._audit_logger is None:
+            return
+
+        duration_ms = (time.perf_counter() - start_time) * 1000
+
+        # Extract match details
+        matched_rule_name = None
+        matched_segment_key = None
+        rollout_percentage = None
+        bucket_value = None
+
+        if result.match_detail:
+            if result.match_detail.rule_match:
+                matched_rule_name = result.match_detail.rule_match.rule_name
+            if result.match_detail.segment_match:
+                matched_segment_key = result.match_detail.segment_match.segment_key
+            rollout_percentage = result.match_detail.rollout_percentage
+            bucket_value = result.match_detail.bucket_value
+
+        self._audit_logger.log_evaluation(
+            flag_key=flag_key,
+            user=user,
+            default=default,
+            result=result.value,
+            reason=result.reason.value,
+            environment=self._environment,
+            matched_rule_name=matched_rule_name,
+            matched_segment_key=matched_segment_key,
+            rollout_percentage=rollout_percentage,
+            bucket_value=bucket_value,
+            duration_ms=duration_ms,
+        )
 
     def _get_flag(self, flag_key: str) -> Flag | None:
         """Get a flag, applying environment overrides if present."""
@@ -308,10 +367,10 @@ class FlagEngine:
             return False
 
         if operator == Operator.EQ:
-            return attr_value == expected
+            return bool(attr_value == expected)
 
         if operator == Operator.NE:
-            return attr_value != expected
+            return bool(attr_value != expected)
 
         if operator == Operator.GT:
             return self._compare_numbers(attr_value, expected, lambda a, b: a > b)
@@ -326,13 +385,13 @@ class FlagEngine:
             return self._compare_numbers(attr_value, expected, lambda a, b: a <= b)
 
         if operator == Operator.CONTAINS:
-            return str(expected) in str(attr_value)
+            return bool(str(expected) in str(attr_value))
 
         if operator == Operator.STARTS_WITH:
-            return str(attr_value).startswith(str(expected))
+            return bool(str(attr_value).startswith(str(expected)))
 
         if operator == Operator.ENDS_WITH:
-            return str(attr_value).endswith(str(expected))
+            return bool(str(attr_value).endswith(str(expected)))
 
         if operator == Operator.MATCHES:
             try:
@@ -342,12 +401,12 @@ class FlagEngine:
 
         if operator == Operator.IN:
             if isinstance(expected, list):
-                return attr_value in expected
+                return bool(attr_value in expected)
             return False
 
         if operator == Operator.NOT_IN:
             if isinstance(expected, list):
-                return attr_value not in expected
+                return bool(attr_value not in expected)
             return True
 
         return False
@@ -360,7 +419,7 @@ class FlagEngine:
     ) -> bool:
         """Compare two values as numbers."""
         try:
-            return comparator(float(attr_value), float(expected))
+            return bool(comparator(float(attr_value), float(expected)))
         except (TypeError, ValueError):
             return False
 

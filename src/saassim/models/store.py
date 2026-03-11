@@ -32,11 +32,14 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
 from saassim.models.base import FlagConfig
+
+if TYPE_CHECKING:
+    from saassim.audit.logger import AuditLogger
 
 
 class ConfigSnapshot(BaseModel):
@@ -97,9 +100,11 @@ class VersionedStore:
     - Loading specific versions or the latest
     - Rolling back to previous versions
     - Tracking changes between versions
+    - Audit logging of all changes
 
     Attributes:
         snapshots: List of configuration snapshots in version order.
+        audit_logger: Optional audit logger for change events.
 
     Example:
         ```python
@@ -118,10 +123,15 @@ class VersionedStore:
         ```
     """
 
-    def __init__(self) -> None:
-        """Initialize an empty versioned store."""
+    def __init__(self, audit_logger: "AuditLogger | None" = None) -> None:
+        """Initialize an empty versioned store.
+
+        Args:
+            audit_logger: Optional audit logger for change events.
+        """
         self._snapshots: list[ConfigSnapshot] = []
         self._current_version: int = 0
+        self._audit_logger = audit_logger
 
     @property
     def snapshots(self) -> list[ConfigSnapshot]:
@@ -192,6 +202,53 @@ class VersionedStore:
 
         return changes
 
+    def _format_changes_list(self, changes: dict[str, Any]) -> list[str]:
+        """Format changes dict into a list of human-readable strings."""
+        result = []
+
+        if changes.get("flags_added"):
+            result.append(f"Flags added: {', '.join(changes['flags_added'])}")
+        if changes.get("flags_removed"):
+            result.append(f"Flags removed: {', '.join(changes['flags_removed'])}")
+        if changes.get("flags_modified"):
+            result.append(f"Flags modified: {', '.join(changes['flags_modified'])}")
+        if changes.get("segments_added"):
+            result.append(f"Segments added: {', '.join(changes['segments_added'])}")
+        if changes.get("segments_removed"):
+            result.append(f"Segments removed: {', '.join(changes['segments_removed'])}")
+        if changes.get("segments_modified"):
+            result.append(f"Segments modified: {', '.join(changes['segments_modified'])}")
+        if changes.get("environments_added"):
+            result.append(f"Environments added: {', '.join(changes['environments_added'])}")
+        if changes.get("environments_removed"):
+            result.append(f"Environments removed: {', '.join(changes['environments_removed'])}")
+        if changes.get("environments_modified"):
+            result.append(f"Environments modified: {', '.join(changes['environments_modified'])}")
+
+        return result
+
+    def _log_config_change(
+        self,
+        change_type: str,
+        version: str,
+        checksum: str,
+        changes: dict[str, Any],
+        version_from: str | None = None,
+        source: str | None = None,
+    ) -> None:
+        """Log a configuration change event."""
+        if self._audit_logger is None:
+            return
+
+        self._audit_logger.log_config_change(
+            change_type=change_type,
+            version=version,
+            version_from=version_from,
+            checksum=checksum,
+            changes=self._format_changes_list(changes),
+            source=source,
+        )
+
     def save(
         self,
         config: FlagConfig,
@@ -240,6 +297,15 @@ class VersionedStore:
         )
 
         self._snapshots.append(snapshot)
+
+        # Log the change
+        self._log_config_change(
+            change_type="save",
+            version=str(self._current_version),
+            checksum=checksum,
+            changes=changes,
+        )
+
         return snapshot
 
     def load(self, version: int | None = None) -> FlagConfig:
@@ -267,15 +333,24 @@ class VersionedStore:
             raise ValueError("No configurations have been saved")
 
         if version is None:
-            return copy.deepcopy(self._snapshots[-1].config)
-
-        if version < 1 or version > self._current_version:
+            snapshot = self._snapshots[-1]
+        elif version < 1 or version > self._current_version:
             raise ValueError(
                 f"Version {version} does not exist. "
                 f"Available versions: 1-{self._current_version}"
             )
+        else:
+            snapshot = self._snapshots[version - 1]
 
-        return copy.deepcopy(self._snapshots[version - 1].config)
+        # Log the load
+        if self._audit_logger:
+            self._audit_logger.log_config_change(
+                change_type="load",
+                version=str(snapshot.version),
+                checksum=snapshot.checksum,
+            )
+
+        return copy.deepcopy(snapshot.config)
 
     def get_snapshot(self, version: int | None = None) -> ConfigSnapshot:
         """Get a snapshot by version.
@@ -349,11 +424,30 @@ class VersionedStore:
             ```
         """
         old_config = self.load(version)
-        return self.save(
+        old_version = self._current_version
+
+        # Temporarily disable audit logging to avoid double-logging
+        logger = self._audit_logger
+        self._audit_logger = None
+
+        snapshot = self.save(
             old_config,
             message=f"Rollback to version {version}",
-            metadata={"rollback_from": version},
+            metadata={"rollback_from": old_version},
         )
+
+        # Re-enable audit logging and log the rollback
+        self._audit_logger = logger
+        if self._audit_logger:
+            self._audit_logger.log_config_change(
+                change_type="rollback",
+                version=str(snapshot.version),
+                version_from=str(old_version),
+                checksum=snapshot.checksum,
+                changes=[f"Rollback to version {version}"],
+            )
+
+        return snapshot
 
     def diff(self, version1: int, version2: int) -> dict[str, Any]:
         """Compare two versions.
@@ -410,6 +504,7 @@ class VersionedStore:
         json_str: str,
         message: str | None = None,
         author: str | None = None,
+        source: str | None = None,
     ) -> ConfigSnapshot:
         """Import a configuration from JSON.
 
@@ -417,18 +512,38 @@ class VersionedStore:
             json_str: JSON string to import.
             message: Optional commit message.
             author: Optional author.
+            source: Optional source identifier.
 
         Returns:
             The created snapshot.
         """
         config = FlagConfig.model_validate_json(json_str)
-        return self.save(config, message=message, author=author)
+
+        # Temporarily disable audit logging to avoid double-logging
+        logger = self._audit_logger
+        self._audit_logger = None
+
+        snapshot = self.save(config, message=message, author=author)
+
+        # Re-enable and log import
+        self._audit_logger = logger
+        if self._audit_logger:
+            self._audit_logger.log_config_change(
+                change_type="import",
+                version=str(snapshot.version),
+                checksum=snapshot.checksum,
+                source=source or "json_string",
+                changes=self._format_changes_list(snapshot.changes),
+            )
+
+        return snapshot
 
     def import_yaml(
         self,
         yaml_str: str,
         message: str | None = None,
         author: str | None = None,
+        source: str | None = None,
     ) -> ConfigSnapshot:
         """Import a configuration from YAML.
 
@@ -436,6 +551,7 @@ class VersionedStore:
             yaml_str: YAML string to import.
             message: Optional commit message.
             author: Optional author.
+            source: Optional source identifier.
 
         Returns:
             The created snapshot.
@@ -444,7 +560,25 @@ class VersionedStore:
 
         data = yaml.safe_load(yaml_str)
         config = FlagConfig.model_validate(data)
-        return self.save(config, message=message, author=author)
+
+        # Temporarily disable audit logging to avoid double-logging
+        logger = self._audit_logger
+        self._audit_logger = None
+
+        snapshot = self.save(config, message=message, author=author)
+
+        # Re-enable and log import
+        self._audit_logger = logger
+        if self._audit_logger:
+            self._audit_logger.log_config_change(
+                change_type="import",
+                version=str(snapshot.version),
+                checksum=snapshot.checksum,
+                source=source or "yaml_string",
+                changes=self._format_changes_list(snapshot.changes),
+            )
+
+        return snapshot
 
     def save_to_file(self, path: Path | str, version: int | None = None) -> None:
         """Save a configuration to a file.
@@ -457,6 +591,15 @@ class VersionedStore:
         config = self.load(version)
         content = config.model_dump_json(exclude_none=True, indent=2)
         path.write_text(content)
+
+        # Log export
+        if self._audit_logger:
+            self._audit_logger.log_config_change(
+                change_type="export",
+                version=str(version or self._current_version),
+                source=str(path),
+                changes=[],
+            )
 
     def load_from_file(
         self,
@@ -478,9 +621,9 @@ class VersionedStore:
         content = path.read_text()
 
         if path.suffix in (".yaml", ".yml"):
-            return self.import_yaml(content, message=message, author=author)
+            return self.import_yaml(content, message=message, author=author, source=str(path))
         else:
-            return self.import_json(content, message=message, author=author)
+            return self.import_json(content, message=message, author=author, source=str(path))
 
     def get_config_schema(self) -> dict[str, Any]:
         """Get the JSON schema for FlagConfig.

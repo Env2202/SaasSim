@@ -22,11 +22,15 @@ Example usage:
     print(f"Value: {result.value}, Reason: {result.reason}")
 """
 
-from typing import Any, TypeVar
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from saassim.engine.engine import FlagEngine
 from saassim.engine.reasoning import EvaluationResult
 from saassim.models import FlagConfig
+
+if TYPE_CHECKING:
+    from saassim.audit.logger import AuditLogger
 
 T = TypeVar("T")
 
@@ -40,6 +44,7 @@ class FeatureFlagClient:
     Attributes:
         engine: The underlying flag engine.
         environment: The current environment key.
+        audit_logger: The audit logger (if enabled).
 
     Example:
         ```python
@@ -64,16 +69,28 @@ class FeatureFlagClient:
         self,
         config: FlagConfig,
         environment: str | None = None,
+        audit_logger: "AuditLogger | None" = None,
+        logs_dir: str | Path | None = None,
     ) -> None:
         """Initialize the feature flag client.
 
         Args:
             config: Flag configuration to use.
             environment: Optional environment key for overrides.
+            audit_logger: Optional pre-configured audit logger.
+            logs_dir: Optional directory for audit logs. If provided and
+                audit_logger is None, creates an AuditLogger automatically.
         """
-        self._engine = FlagEngine(config, environment)
+        # Create audit logger if logs_dir provided
+        if audit_logger is None and logs_dir is not None:
+            from saassim.audit.logger import AuditLogger
+
+            audit_logger = AuditLogger(logs_dir, project=config.project)
+
+        self._engine = FlagEngine(config, environment, audit_logger)
         self._config = config
         self._environment = environment
+        self._audit_logger = audit_logger
 
     @property
     def engine(self) -> FlagEngine:
@@ -84,6 +101,11 @@ class FeatureFlagClient:
     def environment(self) -> str | None:
         """Get the current environment."""
         return self._environment
+
+    @property
+    def audit_logger(self) -> "AuditLogger | None":
+        """Get the audit logger."""
+        return self._audit_logger
 
     def evaluate(
         self,
@@ -423,6 +445,7 @@ class FeatureFlagClient:
 def create_client(
     config: FlagConfig,
     environment: str | None = None,
+    logs_dir: str | Path | None = None,
 ) -> FeatureFlagClient:
     """Create a feature flag client.
 
@@ -431,6 +454,7 @@ def create_client(
     Args:
         config: Flag configuration to use.
         environment: Optional environment key for overrides.
+        logs_dir: Optional directory for audit logs.
 
     Returns:
         FeatureFlagClient instance.
@@ -441,7 +465,7 @@ def create_client(
         from saassim.models import FlagConfig
 
         config = FlagConfig(project="my-app")
-        client = create_client(config, environment="production")
+        client = create_client(config, environment="production", logs_dir="logs")
         ```
     """
-    return FeatureFlagClient(config, environment)
+    return FeatureFlagClient(config, environment, logs_dir=logs_dir)
